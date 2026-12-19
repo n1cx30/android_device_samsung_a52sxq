@@ -1,0 +1,109 @@
+name: Build OrangeFox R12.0 (a52sxq)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag name"
+        required: true
+        default: "v12.0-a52sxq-test1"
+      fox_branch:
+        description: "OrangeFox manifest branch"
+        required: true
+        default: "fox_12.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-a52sxq:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check disk space and prepare workspace
+        run: |
+          df -h
+          mkdir -p ~/fox_12.1 && cd ~/fox_12.1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git-core gnupg flex bison build-essential zip curl zlib1g-dev \
+            libc6-dev-i386 x11proto-core-dev libx11-dev lib32ncurses5-dev \
+            lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig \
+            python3 python3-pip repo rsync ccache
+
+      - name: Initialize and sync OrangeFox manifest
+        env:
+          FOX_BRANCH: ${{ github.event.inputs.fox_branch }}
+        run: |
+          mkdir -p ~/fox_12.1
+          cd ~/fox_12.1
+          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b "${FOX_BRANCH}"
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+      - name: Clone a52sxq device tree (fork) and sm7325 kernel
+        run: |
+          cd ~/fox_12.1
+          rm -rf device/samsung/a52sxq kernel/samsung/sm7325
+          git clone -b android-12.1 --depth=1 https://github.com/${{ github.repository_owner }}/android_device_samsung_a52sxq.git device/samsung/a52sxq
+          git clone -b sep-17/twrp-12.1 --depth=1 https://github.com/salvogiangri/android_kernel_samsung_sm7325.git kernel/samsung/sm7325
+
+      - name: Inspect twrp.dependencies
+        run: |
+          cd ~/fox_12.1/device/samsung/a52sxq
+          if [ -f twrp.dependencies ]; then
+            echo "--- twrp.dependencies ---"
+            cat twrp.dependencies
+          fi
+
+      - name: Configure OrangeFox build environment variables
+        run: |
+          cat << 'EOF' > ~/fox_12.1/fox_env.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL="C"
+          export FOX_BUILD_DEVICE="a52sxq"
+          export FOX_VERSION="R12.0_Unofficial"
+          export FOX_BUILD_TYPE="Unofficial"
+          export OF_DISABLE_MIUI_SPECIFIC_FEATURES=1
+          export OF_TARGET_DEVICES="a52sxq"
+          export FOX_USE_BASH_SHELL=1
+          export FOX_USE_NANO_EDITOR=1
+          export FOX_USE_TAR_BINARY=1
+          export FOX_USE_SED_BINARY=1
+          export FOX_USE_XZ_UTILS=1
+          export OF_QUICK_BACKUP_LIST="/boot;/data;/system_image;/vendor_image;"
+          EOF
+
+      - name: Build recovery image
+        run: |
+          set -e
+          cd ~/fox_12.1
+          source fox_env.sh
+          source build/envsetup.sh
+          lunch twrp_a52sxq-eng || lunch omni_a52sxq-eng
+          mka recoveryimage -j$(nproc --all)
+
+      - name: Collect build artifacts
+        run: |
+          mkdir -p ~/out_artifacts
+          cd ~/fox_12.1/out/target/product/a52sxq
+          cp -v recovery.img ~/out_artifacts/OrangeFox-R12.0-Unofficial-a52sxq.img || true
+          ls -lh ~/out_artifacts
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-R12.0-a52sxq
+          path: ~/out_artifacts/*
+          if-no-files-found: warn
+
+      - name: Publish GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag }}
+          name: "OrangeFox R12.0 Unofficial (a52sxq) - ${{ github.event.inputs.release_tag }}"
+          files: ~/out_artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
