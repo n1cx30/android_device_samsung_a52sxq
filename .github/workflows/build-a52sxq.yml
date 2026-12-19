@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release tag name"
         required: true
-        default: "v12.0-a52sxq-test1"
+        default: "v12.0-a52sxq-test2"
       fox_branch:
         description: "OrangeFox sync branch"
         required: true
@@ -81,7 +81,7 @@ jobs:
           export OF_QUICK_BACKUP_LIST="/boot;/data;/system_image;/vendor_image;"
           EOF
 
-      - name: Build recovery image
+      - name: Build recovery image and zip package
         run: |
           cd ~/fox_12.1
           source fox_env.sh
@@ -92,12 +92,17 @@ jobs:
           set -e
           lunch twrp_a52sxq-eng || lunch omni_a52sxq-eng || lunch a52sxq-eng
           mka recoveryimage -j$(nproc --all)
+          mka foxpackage -j$(nproc --all) || true
 
-      - name: Collect build artifacts
+      - name: Collect build artifacts (.img, .tar, .zip)
         run: |
           mkdir -p ~/out_artifacts
           cd ~/fox_12.1/out/target/product/a52sxq
-          cp -v recovery.img ~/out_artifacts/OrangeFox-R12.0-Unofficial-a52sxq.img || true
+          if [ -f recovery.img ]; then
+            cp -v recovery.img ~/out_artifacts/OrangeFox-R12.0-Unofficial-a52sxq.img
+            tar -H ustar -cvf ~/out_artifacts/OrangeFox-R12.0-Unofficial-a52sxq.tar recovery.img
+          fi
+          cp -v OrangeFox*.zip ~/out_artifacts/ || true
           ls -lh ~/out_artifacts
 
       - name: Upload workflow artifact
