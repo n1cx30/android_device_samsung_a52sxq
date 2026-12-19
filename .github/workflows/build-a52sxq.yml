@@ -50,12 +50,16 @@ jobs:
           git clone -b android-12.1 --depth=1 https://github.com/TeamWin/android_device_qcom_twrp-common.git device/qcom/twrp-common
           git clone -b sep-17/twrp-12.1 --depth=1 https://github.com/salvogiangri/android_kernel_samsung_sm7325.git kernel/samsung/sm7325
 
-      - name: Inspect twrp.dependencies
+      - name: Inspect twrp.dependencies and vendorsetup.sh
         run: |
           cd ~/fox_12.1/device/samsung/a52sxq
           if [ -f twrp.dependencies ]; then
             echo "--- twrp.dependencies ---"
             cat twrp.dependencies
+          fi
+          if [ -f vendorsetup.sh ]; then
+            echo "--- vendorsetup.sh ---"
+            nl -ba vendorsetup.sh
           fi
 
       - name: Configure OrangeFox build environment variables
@@ -78,11 +82,14 @@ jobs:
 
       - name: Build recovery image
         run: |
-          set -e
           cd ~/fox_12.1
           source fox_env.sh
+          set +e
           source build/envsetup.sh
-          lunch twrp_a52sxq-eng || lunch omni_a52sxq-eng
+          ENV_STATUS=$?
+          echo "envsetup status: $ENV_STATUS"
+          set -e
+          lunch twrp_a52sxq-eng || lunch omni_a52sxq-eng || lunch a52sxq-eng
           mka recoveryimage -j$(nproc --all)
 
       - name: Collect build artifacts
