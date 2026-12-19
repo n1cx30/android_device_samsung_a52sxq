@@ -42,11 +42,12 @@ jobs:
           cd ~/fox_sync
           ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path ~/fox_12.1
 
-      - name: Clone a52sxq device tree (fork) and sm7325 kernel
+      - name: Clone a52sxq device tree (fork), qcom common, and sm7325 kernel
         run: |
           cd ~/fox_12.1
-          rm -rf device/samsung/a52sxq kernel/samsung/sm7325
+          rm -rf device/samsung/a52sxq device/qcom/twrp-common kernel/samsung/sm7325
           git clone -b android-12.1 --depth=1 https://github.com/${{ github.repository_owner }}/android_device_samsung_a52sxq.git device/samsung/a52sxq
+          git clone -b android-12.1 --depth=1 https://github.com/TeamWin/android_device_qcom_twrp-common.git device/qcom/twrp-common
           git clone -b sep-17/twrp-12.1 --depth=1 https://github.com/salvogiangri/android_kernel_samsung_sm7325.git kernel/samsung/sm7325
 
       - name: Inspect twrp.dependencies
