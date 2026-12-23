@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release tag name"
         required: true
-        default: "v12.0-a52sxq-fix1"
+        default: "v12.0-a52sxq-fix2"
       fox_branch:
         description: "OrangeFox sync branch"
         required: true
@@ -72,8 +72,6 @@ jobs:
           export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
           export OF_DONT_PATCH_ENCRYPTED_DEVICE=1
           export OF_SKIP_DECRYPTED_ADOPTED_STORAGE=1
-          export OF_NO_RELOAD_AFTER_DECRYPTION=1
-          export OF_SKIP_FBE_DECRYPTION_SDKVERSION=34
           export OF_USE_SYSTEM_FINGERPRINT=1
           export OF_IGNORE_LOGICAL_MOUNT_ERRORS=1
           export OF_SAMSUNG_DEVICE=1
@@ -98,9 +96,9 @@ jobs:
           echo "envsetup status: $ENV_STATUS"
           set -e
           source fox_env.sh
-          lunch twrp_a52sxq-eng || lunch omni_a52sxq-eng || lunch a52sxq-eng
+          lunch omni_a52sxq-eng || lunch twrp_a52sxq-eng || lunch a52sxq-eng
           mka recoveryimage -j$(nproc --all)
-          mka foxpackage -j$(nproc --all) || true
+          mka foxpackage -j$(nproc --all)
 
       - name: Collect build artifacts (.img, .tar, .zip)
         run: |
