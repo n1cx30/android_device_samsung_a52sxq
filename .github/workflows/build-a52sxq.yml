@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release tag name"
         required: true
-        default: "v12.0-a52sxq-test2"
+        default: "v12.0-a52sxq-fix1"
       fox_branch:
         description: "OrangeFox sync branch"
         required: true
@@ -22,7 +22,7 @@ jobs:
       - name: Check disk space and prepare workspace
         run: |
           df -h
-          mkdir -p ~/fox_12.1 && cd ~/fox_12.1
+          mkdir -p ~/fox_12.1
 
       - name: Install build dependencies
         run: |
@@ -31,7 +31,7 @@ jobs:
             git-core gnupg flex bison build-essential zip curl zlib1g-dev \
             libc6-dev-i386 x11proto-core-dev libx11-dev libncurses-dev \
             lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig \
-            python3 python3-pip repo rsync ccache
+            python3 python3-pip repo rsync ccache lz4
 
       - name: Initialize and sync OrangeFox source
         env:
@@ -50,46 +50,50 @@ jobs:
           git clone -b android-12.1 --depth=1 https://github.com/TeamWin/android_device_qcom_twrp-common.git device/qcom/twrp-common
           git clone -b sep-17/twrp-12.1 --depth=1 https://github.com/salvogiangri/android_kernel_samsung_sm7325.git kernel/samsung/sm7325
 
-      - name: Inspect twrp.dependencies and vendorsetup.sh
-        run: |
-          cd ~/fox_12.1/device/samsung/a52sxq
-          if [ -f twrp.dependencies ]; then
-            echo "--- twrp.dependencies ---"
-            cat twrp.dependencies
-          fi
-          if [ -f vendorsetup.sh ]; then
-            echo "--- vendorsetup.sh ---"
-            nl -ba vendorsetup.sh
-          fi
-
       - name: Configure OrangeFox build environment variables
         run: |
           cat << 'EOF' > ~/fox_12.1/fox_env.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL="C"
           export FOX_BUILD_DEVICE="a52sxq"
-          export OF_MAINTAINER="n1cx30"
-          export FOX_MAINTAINER_PATCH_VERSION="1"
-          export FOX_BUILD_TYPE="Unofficial"
-          export OF_DISABLE_MIUI_SPECIFIC_FEATURES=1
           export FOX_TARGET_DEVICES="a52sxq"
+          export OF_MAINTAINER="n1cx30"
+          export FOX_MAINTAINER_PATCH_VERSION="2"
+          export FOX_BUILD_TYPE="Unofficial"
+          export OF_SCREEN_H=2400
+          export OF_STATUS_H=100
+          export OF_STATUS_INDENT_LEFT=48
+          export OF_STATUS_INDENT_RIGHT=48
+          export OF_HIDE_NOTCH=1
+          export OF_CLOCK_POS=1
+          export OF_ALLOW_DISABLE_NAVBAR=0
+          export OF_USE_GREEN_LED=0
+          export OF_DISABLE_MIUI_SPECIFIC_FEATURES=1
+          export OF_NO_TREBLE_COMPATIBILITY_CHECK=1
+          export OF_DONT_PATCH_ENCRYPTED_DEVICE=1
+          export OF_SKIP_DECRYPTED_ADOPTED_STORAGE=1
+          export OF_NO_RELOAD_AFTER_DECRYPTION=1
+          export OF_SKIP_FBE_DECRYPTION_SDKVERSION=34
+          export OF_USE_SYSTEM_FINGERPRINT=1
+          export OF_IGNORE_LOGICAL_MOUNT_ERRORS=1
+          export OF_SAMSUNG_DEVICE=1
+          export OF_FLASHLIGHT_ENABLE=0
+          export FOX_DELETE_AROMAFM=1
           export FOX_USE_BASH_SHELL=1
           export FOX_USE_NANO_EDITOR=1
           export FOX_USE_TAR_BINARY=1
           export FOX_USE_SED_BINARY=1
           export FOX_USE_XZ_UTILS=1
+          export FOX_USE_ZSTD_BINARY=1
+          export FOX_ENABLE_APP_MANAGER=1
           export OF_QUICK_BACKUP_LIST="/boot;/data;/system_image;/vendor_image;"
           EOF
 
       - name: Build recovery image and zip package
         run: |
           cd ~/fox_12.1
-          source fox_env.sh
-          set +e
           source build/envsetup.sh
-          ENV_STATUS=$?
-          echo "envsetup status: $ENV_STATUS"
-          set -e
+          source fox_env.sh
           lunch twrp_a52sxq-eng || lunch omni_a52sxq-eng || lunch a52sxq-eng
           mka recoveryimage -j$(nproc --all)
           mka foxpackage -j$(nproc --all) || true
@@ -101,8 +105,11 @@ jobs:
           if [ -f recovery.img ]; then
             cp -v recovery.img ~/out_artifacts/OrangeFox-R12.0-Unofficial-a52sxq.img
             tar -H ustar -cvf ~/out_artifacts/OrangeFox-R12.0-Unofficial-a52sxq.tar recovery.img
+          else
+            echo "ERROR: recovery.img not found!"
+            exit 1
           fi
-          cp -v OrangeFox*.zip ~/out_artifacts/ || true
+          cp -v OrangeFox*.zip ~/out_artifacts/ || echo "Warning: OrangeFox zip not found"
           ls -lh ~/out_artifacts
 
       - name: Upload workflow artifact
