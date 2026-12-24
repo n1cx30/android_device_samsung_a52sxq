@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release tag name"
         required: true
-        default: "v12.0-a52sxq-fix2"
+        default: "v12.0-a52sxq-clean1"
       fox_branch:
         description: "OrangeFox sync branch"
         required: true
@@ -37,24 +37,48 @@ jobs:
         env:
           FOX_BRANCH: ${{ github.event.inputs.fox_branch }}
         run: |
-          rm -rf ~/fox_sync
+          rm -rf ~/fox_sync ~/fox_12.1/.repo/local_manifests ~/fox_12.1/device/samsung/a52sxq ~/fox_12.1/device/qcom/twrp-common ~/fox_12.1/kernel/samsung/sm7325
           git clone https://gitlab.com/OrangeFox/sync.git ~/fox_sync
           cd ~/fox_sync
           ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path ~/fox_12.1
 
-      - name: Clone a52sxq device tree (fork), qcom common, and sm7325 kernel
+      - name: Clone device tree, qcom common, kernel and remove manifest conflicts
         run: |
           cd ~/fox_12.1
-          rm -rf device/samsung/a52sxq device/qcom/twrp-common kernel/samsung/sm7325
+          rm -rf device/samsung/a52sxq device/qcom/twrp-common kernel/samsung/sm7325 .repo/projects/device/samsung/a52sxq.git .repo/projects/device/qcom/twrp-common.git
           git clone -b android-12.1 --depth=1 https://github.com/${{ github.repository_owner }}/android_device_samsung_a52sxq.git device/samsung/a52sxq
           git clone -b android-12.1 --depth=1 https://github.com/TeamWin/android_device_qcom_twrp-common.git device/qcom/twrp-common
           git clone -b sep-17/twrp-12.1 --depth=1 https://github.com/salvogiangri/android_kernel_samsung_sm7325.git kernel/samsung/sm7325
+
+          python3 - << 'EOF'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest_path = Path.home() / "fox_12.1/.repo/manifest.xml"
+          if manifest_path.exists():
+              tree = ET.parse(manifest_path)
+              root = tree.getroot()
+              targets = {"device/samsung/a52sxq", "device/qcom/twrp-common"}
+              removed = 0
+              for elem in list(root.findall("project")):
+                  if elem.attrib.get("path") in targets:
+                      root.remove(elem)
+                      removed += 1
+              if removed:
+                  tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+              print(f"Removed {removed} conflicting project entries from manifest.xml")
+          EOF
+
+          if [ -f device/samsung/a52sxq/vendorsetup.sh ]; then
+            sed -i '/omni_a52sxq/d' device/samsung/a52sxq/vendorsetup.sh || true
+          fi
 
       - name: Configure OrangeFox build environment variables
         run: |
           cat << 'EOF' > ~/fox_12.1/fox_env.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL="C"
+          export TW_NO_REPRO_BUILD=1
           export FOX_BUILD_DEVICE="a52sxq"
           export FOX_TARGET_DEVICES="a52sxq"
           export OF_MAINTAINER="n1cx30"
@@ -96,7 +120,7 @@ jobs:
           echo "envsetup status: $ENV_STATUS"
           set -e
           source fox_env.sh
-          lunch omni_a52sxq-eng || lunch twrp_a52sxq-eng || lunch a52sxq-eng
+          lunch twrp_a52sxq-eng || lunch a52sxq-eng
           mka recoveryimage -j$(nproc --all)
           mka foxpackage -j$(nproc --all)
 
