@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release tag name"
         required: true
-        default: "v12.0-a52sxq-clean1"
+        default: "v12.0-a52sxq-clean2"
       fox_branch:
         description: "OrangeFox sync branch"
         required: true
@@ -111,7 +111,7 @@ jobs:
           export OF_QUICK_BACKUP_LIST="/boot;/data;/system_image;/vendor_image;"
           EOF
 
-      - name: Build recovery image and zip package
+      - name: Build recovery image
         run: |
           cd ~/fox_12.1
           set +e
@@ -122,7 +122,6 @@ jobs:
           source fox_env.sh
           lunch twrp_a52sxq-eng || lunch a52sxq-eng
           mka recoveryimage -j$(nproc --all)
-          mka foxpackage -j$(nproc --all)
 
       - name: Collect build artifacts (.img, .tar, .zip)
         run: |
